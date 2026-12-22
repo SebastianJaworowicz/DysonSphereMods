@@ -36,3 +36,35 @@ jobs:
           name: FactoryOverclock
           path: package/
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: FactoryOverclock
+          path: package
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("package/manifest.json"))["version_number"])')
+          tag="FactoryOverclock-v$version"
+          notes="docs/releases/$tag.md"
+          if [[ ! -f "$notes" ]]; then
+            echo "No release notes for $tag; build artifacts remain available."
+            exit 0
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; preserving the published artifacts."
+            exit 0
+          fi
+          zip -j "FactoryOverclock-$version.zip" package/*
+          gh release create "$tag" "FactoryOverclock-$version.zip" package/FactoryOverclock.dll --target "$GITHUB_SHA" --title "FactoryOverclock $version" --notes-file "$notes"
