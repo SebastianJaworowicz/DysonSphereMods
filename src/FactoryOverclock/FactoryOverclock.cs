@@ -22,7 +22,7 @@ namespace FactoryOverclock
     {
         public const string GUID = "com.Valoneu.FactoryOverclock";
         public const string NAME = "FactoryOverclock";
-        public const string VERSION = "3.0.0";
+        public const string VERSION = "3.0.1";
         private Harmony _harmony;
         public static int BattlefieldAnalysisBaseProtoId = 3009;
         private void Awake()
@@ -152,6 +152,7 @@ namespace FactoryOverclock
         public static int ejectorMultiplier => multiplierEnabled.Value ? _ejectorMultiplier.Value : 1;
         public static int fractionatorMultiplier => multiplierEnabled.Value ? _fractionatorMultiplier.Value : 1;
         public static int labMultiplier => multiplierEnabled.Value ? _labMultiplier.Value : 1;
+        public static int effectiveMiningMultiplier => multiplierEnabled.Value ? miningMultiplier.Value : 1;
         public static int turretMultiplier => multiplierEnabled.Value ? _turretMultiplier.Value : 1;
         public static void InitConfig(ConfigFile confFile)
         {
@@ -560,13 +561,48 @@ namespace FactoryOverclock
         public static void SyncMiner(ref MinerComponent miner, PlanetFactory factory)
         {
             int protoId = factory.entityPool[miner.entityId].protoId;
-            int multi = PluginConfig.miningMultiplier.Value;
+            // The game saves the advanced miner's slider in miner.speed. Its overclock is applied during mining instead.
+            if (LDB.items.Select(protoId)?.prefabDesc?.isVeinCollector == true) return;
+            int multi = PluginConfig.effectiveMiningMultiplier;
             if (!_minerBaseSpeedByProtoId.TryGetValue(protoId, out int baseSpeed))
             {
                 baseSpeed = 10000;
                 _minerBaseSpeedByProtoId[protoId] = baseSpeed;
             }
             miner.speed = multi * baseSpeed;
+        }
+        // Keep the native slider and save data unchanged; multiply only the simulation rate.
+        public static float ScaleAdvancedMiningSpeed(float miningSpeed)
+        {
+            return miningSpeed * PluginConfig.effectiveMiningMultiplier;
+        }
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(MinerComponent), nameof(MinerComponent.InternalUpdate))]
+        public static void AdvancedMiner_InternalUpdate_Prefix(ref MinerComponent __instance, PlanetFactory factory, ref float miningSpeed)
+        {
+            if (PluginConfig.effectiveMiningMultiplier <= 1) return;
+            int stationId = factory.entityPool[__instance.entityId].stationId;
+            if (stationId <= 0) return;
+            var stations = factory.transport?.stationPool;
+            if (stations == null || stationId >= stations.Length) return;
+            var station = stations[stationId];
+            if (station != null && station.id == stationId && station.isVeinCollector)
+                miningSpeed = ScaleAdvancedMiningSpeed(miningSpeed);
+        }
+        // The advanced miner panel uses the same mining-speed scale for its rate and depletion estimate.
+        // Do not patch UIStationWindow: its slider must continue showing the player-selected percentage.
+        [HarmonyTranspiler]
+        [HarmonyPatch(typeof(UIVeinCollectorPanel), "_OnUpdate")]
+        public static IEnumerable<CodeInstruction> AdvancedMinerPanel_OnUpdate_Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var field = AccessTools.Field(typeof(GameHistoryData), nameof(GameHistoryData.miningSpeedScale));
+            var scale = AccessTools.Method(typeof(FactorySystemPatcher), nameof(ScaleAdvancedMiningSpeed));
+            foreach (var instruction in instructions)
+            {
+                yield return instruction;
+                if (instruction.opcode == OpCodes.Ldfld && Equals(instruction.operand, field))
+                    yield return new CodeInstruction(OpCodes.Call, scale);
+            }
         }
         public static void SyncLabs(FactorySystem factorySystem)
         {
@@ -660,6 +696,13 @@ namespace FactoryOverclock
             var itemProto = LDB.items.Select(factory.entityPool[entityId].protoId);
             if (itemProto == null) return;
             var desc = itemProto.prefabDesc;
+            // Scale the base demand, leaving the game's speed-squared slider and power throttling intact.
+            if (desc.isVeinCollector)
+            {
+                double draw = PluginConfig.multiplierEnabled.Value ? PluginConfig.drawMultiplier.Value : 1.0;
+                consumer.workEnergyPerTick = (long)(desc.workEnergyPerTick * draw * PluginConfig.effectiveMiningMultiplier);
+                return;
+            }
             if (itemProto.Type == EItemType.Logistics || desc.isStation || desc.isPowerExchanger || itemProto.ID == MultiplierPlugin.BattlefieldAnalysisBaseProtoId)
                 return;
             int multi = 1;
@@ -669,7 +712,7 @@ namespace FactoryOverclock
                 multi = PluginConfig.GetMultiplierByRecipe(recipe);
             }
             else if (desc.isLab) multi = PluginConfig.labMultiplier;
-            else if (desc.minerType != EMinerType.None) multi = PluginConfig.miningMultiplier.Value;
+            else if (desc.minerType != EMinerType.None) multi = PluginConfig.effectiveMiningMultiplier;
             else if (desc.isTurret) multi = PluginConfig.turretMultiplier;
             else if (desc.isSilo) multi = PluginConfig.siloMultiplier;
             else if (desc.isFractionator) multi = PluginConfig.fractionatorMultiplier;

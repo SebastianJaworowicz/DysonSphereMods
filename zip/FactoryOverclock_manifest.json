@@ -1,6 +1,6 @@
 {
     "name": "FactoryOverclock",
-    "version_number": "3.0.0",
+    "version_number": "3.0.1",
     "website_url": "https://github.com/Valoneu/DysonSphereMods/tree/main/src/FactoryOverclock",
     "description": "Global throughput and speed multiplier for your entire factory. Scales production speeds for Assemblers, Smelters, Miners, Labs, and even Silos/Ejectors while dynamically scaling power requirements to balanced levels.",
     "dependencies": [
