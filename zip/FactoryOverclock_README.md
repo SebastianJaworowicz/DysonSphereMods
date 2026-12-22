@@ -8,7 +8,8 @@ Global throughput and speed multiplier for your entire factory. Scales productio
 
 ### Mechanics and Configuration
 - `Hotkey`: `KeypadMinus` to toggle overclocking.
-- Independent multipliers for all machine types (Assemblers, Belts, Sorters, Silos, etc.).
+- Independent multipliers for machine types (Assemblers, Belts, Sorters, Silos, etc.).
+- Advanced Mining Machines retain their individual 100–300% slider setting across saves. `miningMultiplier` multiplies the selected speed (e.g. 300% × 2 = 600% effective speed), including in the mining rate display. The slider remains unchanged. Power demand retains the vanilla slider curve, with the mod's multiplier and `drawMultipler` applied to base work energy.
 
 ### Deep Technical Details
 Uses Harmony transpilers to double-tick logistics (splitters/pilers) and pre-calculates component work-energy logic to ensure high performance even at 20x speed.

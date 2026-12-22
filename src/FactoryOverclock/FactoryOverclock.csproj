@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>FactoryOverclock</Description>
-    <Version>3.0.0</Version>
+    <Version>3.0.1</Version>
     <BepInExPluginGuid>com.Valoneu.FactoryOverclock</BepInExPluginGuid>
     <BepInExPluginName>FactoryOverclock</BepInExPluginName>
-    <BepInExPluginVersion>3.0.0</BepInExPluginVersion>
+    <BepInExPluginVersion>3.0.1</BepInExPluginVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\Shared.cs" Link="Shared.cs" />
