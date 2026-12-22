@@ -1,0 +1,38 @@
+name: Build FactoryOverclock
+
+on:
+  push:
+    paths:
+      - 'src/FactoryOverclock/**'
+      - 'src/Shared/**'
+      - 'Directory.Build.props'
+      - 'zip/FactoryOverclock_*'
+      - '.github/workflows/factory-overclock.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build
+        run: dotnet build src/FactoryOverclock/FactoryOverclock.csproj --configuration Release
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p package
+          cp src/FactoryOverclock/bin/Release/netstandard2.1/FactoryOverclock.dll package/
+          cp zip/FactoryOverclock_manifest.json package/manifest.json
+          cp zip/FactoryOverclock_README.md package/README.md
+          cp zip/FactoryOverclock_icon.png package/icon.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FactoryOverclock
+          path: package/
+          if-no-files-found: error
