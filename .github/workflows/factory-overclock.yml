@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/FactoryOverclock/**'
+      - 'tests/FactoryOverclock.Tests/**'
       - 'src/Shared/**'
       - 'Directory.Build.props'
       - 'zip/FactoryOverclock_*'
@@ -23,6 +24,8 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build
         run: dotnet build src/FactoryOverclock/FactoryOverclock.csproj --configuration Release
+      - name: Production speed regression tests
+        run: dotnet run --project tests/FactoryOverclock.Tests/FactoryOverclock.Tests.csproj --configuration Release
       - name: Package
         shell: bash
         run: |

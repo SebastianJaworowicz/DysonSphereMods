@@ -22,7 +22,7 @@ namespace FactoryOverclock
     {
         public const string GUID = "com.Valoneu.FactoryOverclock";
         public const string NAME = "FactoryOverclock";
-        public const string VERSION = "3.0.1";
+        public const string VERSION = "3.0.2";
         private Harmony _harmony;
         public static int BattlefieldAnalysisBaseProtoId = 3009;
         private void Awake()
@@ -621,12 +621,7 @@ namespace FactoryOverclock
                 var proto = LDB.items.Select(protoId);
                 baseSpeed = _labBaseSpeedByProtoId[protoId] = proto?.prefabDesc?.labAssembleSpeed ?? 10000;
             }
-            if (lab.replicating && lab.speed > 0)
-            {
-                double ratio = (double)lab.speedOverride / lab.speed;
-                lab.speedOverride = (int)(ratio * multi * baseSpeed);
-            }
-            lab.speed = multi * baseSpeed;
+            ProductionSpeed.Apply(ref lab.speed, ref lab.speedOverride, ref lab.extraSpeed, lab.replicating, multi * baseSpeed);
         }
         public static void SyncAssemblers(FactorySystem factorySystem)
         {
@@ -646,12 +641,36 @@ namespace FactoryOverclock
             }
             var recipeType = assembler.recipeId > 0 ? assembler.recipeType : ItemUtil.GetRecipeByProtoId(protoId);
             int multi = PluginConfig.GetMultiplierByRecipe(recipeType);
-            if (assembler.replicating && assembler.speed > 0)
+            ProductionSpeed.Apply(ref assembler.speed, ref assembler.speedOverride, ref assembler.extraSpeed, assembler.replicating, multi * baseSpeed);
+        }
+        // Upgrading or downgrading an entity updates its existing components in place.
+        // Vanilla restores prototype speeds and power demand before updating entity.protoId.
+        // Resync only the affected components once the new prototype is installed.
+        [HarmonyPostfix]
+        [HarmonyPriority(Priority.Last)]
+        [HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.UpgradeEntityWithComponents))]
+        public static void UpgradeEntityWithComponents_Postfix(PlanetFactory __instance, int entityId, ItemProto newProto)
+        {
+            if (newProto == null || entityId <= 0 || entityId >= __instance.entityPool.Length) return;
+            ref var entity = ref __instance.entityPool[entityId];
+            if (entity.id != entityId || entity.protoId != newProto.ID) return;
+
+            var factorySystem = __instance.factorySystem;
+            if (factorySystem != null)
             {
-                double ratio = (double)assembler.speedOverride / assembler.speed;
-                assembler.speedOverride = (int)(ratio * multi * baseSpeed);
+                int assemblerId = entity.assemblerId;
+                if (assemblerId > 0 && assemblerId < factorySystem.assemblerPool.Length && factorySystem.assemblerPool[assemblerId].id == assemblerId && factorySystem.assemblerPool[assemblerId].entityId == entityId)
+                    SyncAssembler(ref factorySystem.assemblerPool[assemblerId], __instance);
+
+                int labId = entity.labId;
+                if (labId > 0 && labId < factorySystem.labPool.Length && factorySystem.labPool[labId].id == labId && factorySystem.labPool[labId].entityId == entityId)
+                    SyncLab(ref factorySystem.labPool[labId], __instance);
             }
-            assembler.speed = multi * baseSpeed;
+
+            var powerSystem = __instance.powerSystem;
+            int consumerId = entity.powerConId;
+            if (powerSystem != null && consumerId > 0 && consumerId < powerSystem.consumerPool.Length && powerSystem.consumerPool[consumerId].id == consumerId && powerSystem.consumerPool[consumerId].entityId == entityId)
+                PowerConsumptionPatcher.SyncConsumer(ref powerSystem.consumerPool[consumerId], __instance);
         }
         [HarmonyPostfix]
         [HarmonyPatch(typeof(FactorySystem), nameof(FactorySystem.NewAssemblerComponent))]
